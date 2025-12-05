@@ -1,0 +1,1332 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>TON Grid Game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        /* Анимация фона */
+        @keyframes gradientBG {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        body {
+            background: linear-gradient(-45deg, #020617, #1e3a8a, #0f172a, #172554);
+            background-size: 400% 400%;
+            animation: gradientBG 10s ease infinite;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            color: white;
+            overflow: hidden;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            /* Исправление высоты для мобильных браузеров */
+            height: 100dvh; 
+        }
+
+        /* Эффект стекла */
+        .glass {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
+        }
+
+        /* Рамка вокруг всего поля (всех минок) */
+        .grid-frame {
+            background: rgba(15, 23, 42, 0.6);
+            border: 2px solid rgba(59, 130, 246, 0.3);
+            border-radius: 16px; /* Уменьшил с 24px */
+            padding: 8px; /* Уменьшил с 12px */
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.3), inset 0 0 20px rgba(59, 130, 246, 0.1);
+            margin-bottom: 1.5rem; /* Уменьшил с 2rem */
+            position: relative;
+            /* Убеждаемся, что рамка занимает 100% ширины своего родителя (max-w-sm) */
+            width: 100%; 
+        }
+
+        /* Декоративные элементы рамки */
+        .grid-frame::before {
+            content: '';
+            position: absolute;
+            top: -2px; left: 15px; right: 15px; /* Уменьшил с 20px */
+            height: 2px;
+            background: linear-gradient(90deg, transparent, #3b82f6, transparent);
+        }
+        .grid-frame::after {
+            content: '';
+            position: absolute;
+            bottom: -2px; left: 15px; right: 15px; /* Уменьшил с 20px */
+            height: 2px;
+            background: linear-gradient(90deg, transparent, #3b82f6, transparent);
+        }
+
+        /* Сетка игры - УМЕНЬШИЛ РАЗМЕР ЯЧЕЕК */
+        .game-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px; /* Уменьшил с 10px */
+            width: 100%; /* Занимает всю ширину рамки */
+            perspective: 1000px;
+        }
+
+        .cell {
+            aspect-ratio: 1;
+            background: rgba(30, 41, 59, 0.5);
+            border-radius: 10px; /* Уменьшил с 12px */
+            cursor: pointer;
+            position: relative;
+            transform-style: preserve-3d;
+            transition: transform 0.6s, box-shadow 0.2s, border-color 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px; /* Уменьшил с 24px */
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+            border: 2px solid rgba(255, 255, 255, 0.05);
+        }
+
+        /* Стиль выбранной ячейки */
+        .cell.selected {
+            border-color: #3b82f6;
+            box-shadow: 0 0 15px rgba(59, 130, 246, 0.6), inset 0 0 10px rgba(59, 130, 246, 0.2);
+            background: rgba(59, 130, 246, 0.15);
+            z-index: 10;
+        }
+        
+        .cell.selected::after {
+            content: 'ВЫБОР';
+            position: absolute;
+            top: -10px; /* Уменьшил с -12px */
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 8px; /* Уменьшил с 9px */
+            background: #3b82f6;
+            padding: 1px 5px; /* Уменьшил padding */
+            border-radius: 4px; /* Уменьшил с 6px */
+            font-weight: 800;
+            white-space: nowrap;
+            letter-spacing: 0.5px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+        }
+
+        /* Блокировка выбора (когда ставка сделана) */
+        .cell.locked {
+            cursor: not-allowed;
+            opacity: 0.9;
+        }
+
+        .cell.flipped {
+            transform: rotateY(180deg);
+        }
+
+        .cell-front, .cell-back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            border-radius: 8px; /* Уменьшил с 10px */
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .cell-front {
+            /* Стиль для отображения количества ставок */
+            background: rgba(30, 41, 59, 0.5);
+        }
+
+        .cell-back {
+            transform: rotateY(180deg);
+            background: #0f172a;
+            border: 2px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .mine { 
+            color: #ef4444; 
+            font-size: 2rem; /* Уменьшил с 2.5rem */
+            filter: drop-shadow(0 0 8px #ef4444); 
+            opacity: 1 !important; 
+            visibility: visible !important;
+        }
+        .gem { 
+            color: #3b82f6; 
+            font-size: 2rem; /* Уменьшил с 2.5rem */
+            filter: drop-shadow(0 0 12px #3b82f6); 
+            opacity: 1 !important; 
+            visibility: visible !important;
+        }
+
+        /* Таймер */
+        .timer-bar-container {
+            width: 100%;
+            height: 5px; /* Уменьшил с 6px */
+            background: rgba(15, 23, 42, 0.5);
+            border-radius: 3px;
+            overflow: hidden;
+            margin-bottom: 15px; /* Уменьшил с 20px */
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+        
+        .timer-bar {
+            height: 100%;
+            background: #3b82f6;
+            width: 100%;
+            transition: width 0.1s linear;
+            box-shadow: 0 0 10px #3b82f6;
+        }
+
+        .slide-up { animation: slideUp 0.3s ease-out; }
+        @keyframes slideUp {
+            from { transform: translateY(100%); }
+            to { transform: translateY(0); }
+        }
+
+        /* Навигация */
+        .nav-container {
+            padding-bottom: env(safe-area-inset-bottom); /* Для iPhone X+ */
+            height: 60px; /* Уменьшил с 64px */
+        }
+        
+        .nav-btn.active {
+            color: #3b82f6;
+        }
+        .nav-btn.active i {
+            transform: translateY(-2px); /* Уменьшил с -4px */
+            filter: drop-shadow(0 0 8px #3b82f6);
+        }
+        .nav-btn i {
+            transition: transform 0.2s, filter 0.2s;
+            font-size: 18px; /* Уменьшил с 20px */
+        }
+        
+        .shake { animation: shake 0.4s cubic-bezier(.36,.07,.19,.97) both; }
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-1px, 0, 0); }
+            20%, 80% { transform: translate3d(2px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+            40%, 60% { transform: translate3d(4px, 0, 0); }
+        }
+
+        /* Стили для результатов ставок */
+        .result-win {
+            color: #10b981;
+            font-weight: bold;
+        }
+        
+        .result-lose {
+            color: #ef4444;
+            font-weight: bold;
+        }
+        
+        .win-badge {
+            background: rgba(16, 185, 129, 0.2);
+            color: #10b981;
+            border: 1px solid rgba(16, 185, 129, 0.3);
+            font-size: 9px; /* Уменьшил с 10px */
+            padding: 1px 4px; /* Уменьшил padding */
+            border-radius: 4px; /* Уменьшил с 6px */
+            margin-left: 3px; /* Уменьшил с 4px */
+        }
+        
+        .lose-badge {
+            background: rgba(239, 68, 68, 0.2);
+            color: #ef4444;
+            border: 1px solid rgba(239, 68, 68, 0.3);
+            font-size: 9px; /* Уменьшил с 10px */
+            padding: 1px 4px; /* Уменьшил padding */
+            border-radius: 4px; /* Уменьшил с 6px */
+            margin-left: 3px; /* Уменьшил с 4px */
+        }
+        
+        .pending-badge {
+            background: rgba(59, 130, 246, 0.2);
+            color: #3b82f6;
+            border: 1px solid rgba(59, 130, 246, 0.3);
+            font-size: 7px; /* Уменьшил с 8px */
+            padding: 1px 4px; /* Уменьшил padding */
+            border-radius: 4px; /* Уменьшил с 6px */
+            margin-left: 3px; /* Уменьшил с 4px */
+        }
+        
+        /* Кастомный скроллбар для ставок игроков */
+        #otherBetsDisplay::-webkit-scrollbar {
+            width: 4px; /* Уменьшил с 6px */
+        }
+        
+        #otherBetsDisplay::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.3);
+            border-radius: 10px;
+        }
+        
+        #otherBetsDisplay::-webkit-scrollbar-thumb {
+            background: linear-gradient(to bottom, #3b82f6, #1d4ed8);
+            border-radius: 10px;
+        }
+        
+        #otherBetsDisplay::-webkit-scrollbar-thumb:hover {
+            background: linear-gradient(to bottom, #60a5fa, #3b82f6);
+        }
+        
+        /* Для Firefox */
+        #otherBetsDisplay {
+            scrollbar-width: thin;
+            scrollbar-color: #3b82f6 rgba(15, 23, 42, 0.3);
+        }
+        
+        /* Анимации для добавления ставок */
+        @keyframes slideInRight {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+        
+        @keyframes slideInLeft {
+            from {
+                transform: translateX(-100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+        
+        @keyframes fadeInUp {
+            from {
+                transform: translateY(20px);
+                opacity: 0;
+            }
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+        
+        @keyframes pulseIn {
+            0% {
+                transform: scale(0.8);
+                opacity: 0;
+            }
+            50% {
+                transform: scale(1.05);
+                opacity: 0.8;
+            }
+            100% {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+        
+        .bet-entry {
+            animation-duration: 0.5s;
+            animation-timing-function: cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            animation-fill-mode: both;
+        }
+        
+        .bet-player {
+            animation-name: slideInRight;
+        }
+        
+        .bet-bot {
+            animation-name: slideInLeft;
+        }
+        
+        .bet-player-result {
+            animation-name: fadeInUp;
+        }
+        
+        .bet-bot-result {
+            animation-name: pulseIn;
+        }
+
+        /* КОМПАКТНЫЙ СТИЛЬ ДЛЯ СТАВОК ИГРОКОВ */
+        .compact-bet {
+            padding: 8px 10px; /* Уменьшил padding */
+            margin-bottom: 4px; /* Уменьшил margin между ставками */
+            border-radius: 10px; /* Уменьшил с 12px */
+        }
+        
+        .compact-bet .user-icon {
+            width: 28px; /* Уменьшил с 32px */
+            height: 28px; /* Уменьшил с 32px */
+            font-size: 12px; /* Уменьшил с 14px */
+        }
+        
+        .compact-bet .user-name {
+            font-size: 11px; /* Уменьшил с 12px */
+        }
+        
+        .compact-bet .bet-amount {
+            font-size: 12px; /* Уменьшил с 14px */
+        }
+        
+        .compact-bet .cell-info {
+            font-size: 9px; /* Уменьшил с 10px */
+        }
+    </style>
+</head>
+<body class="flex flex-col relative">
+
+    <!-- Верхняя панель: Баланс -->
+    <header class="p-3 flex justify-between items-center z-10 glass m-3 rounded-xl shrink-0"> <!-- Уменьшил отступы -->
+        <div class="font-bold text-base tracking-wider flex items-center gap-2"> <!-- Уменьшил текст -->
+            <div class="w-7 h-7 bg-blue-600 rounded-lg flex items-center justify-center shadow-lg shadow-blue-600/30"> <!-- Уменьшил размер -->
+                <i class="fas fa-th text-white text-xs"></i> <!-- Уменьшил иконку -->
+            </div>
+            <span>TON GRID</span>
+        </div>
+        <div class="flex items-center gap-2 bg-slate-900/60 px-3 py-1.5 rounded-xl border border-blue-500/20 backdrop-blur-md"> <!-- Уменьшил padding -->
+            <div class="text-white font-mono font-bold text-sm" id="balanceDisplay">100.00</div> <!-- Уменьшил текст -->
+            <div class="w-4 h-4 bg-blue-500 rounded-full flex items-center justify-center text-[9px] font-bold shadow shadow-blue-500/50">T</div> <!-- Уменьшил размер -->
+        </div>
+    </header>
+
+    <!-- Основной контент (скроллируемая область) -->
+    <div class="flex-1 overflow-y-auto pb-20 relative"> <!-- pb-20 чтобы контент не перекрывался меню -->
+        
+        <!-- СЕКЦИЯ ИГРЫ -->
+        <main id="gameSection" class="flex flex-col items-center justify-start pt-2 px-3 transition-opacity duration-300 min-h-full"> <!-- Уменьшил отступы -->
+            
+            <!-- Центральный контейнер с ограничением ширины -->
+            <div class="w-full max-w-sm flex flex-col items-center">
+                
+                <!-- 1. ИСПРАВЛЕНИЕ СДВИГА: Блок всегда занимает 1.5rem (h-6) + 1rem (mb-4) пространства -->
+                <div id="instructionTextWrapper" class="h-5 mb-3 flex justify-center items-center transition-opacity duration-300"> <!-- Уменьшил высоту и margin -->
+                    <div id="instructionText" class="text-[10px] font-bold text-blue-300 animate-pulse bg-blue-900/30 px-2 py-1 rounded-full border border-blue-500/30 opacity-0 pointer-events-none"> <!-- Уменьшил текст и padding -->
+                        ВЫБЕРИТЕ ЯЧЕЙКУ
+                    </div>
+                </div>
+
+                <!-- Таймер -->
+                <div class="w-full mb-1 flex justify-between text-[11px] text-gray-400 font-bold uppercase tracking-wide"> <!-- Уменьшил текст -->
+                    <span id="statusText">Ожидание...</span>
+                    <span id="timerText" class="font-mono text-blue-400">0.0s</span>
+                </div>
+                <div class="timer-bar-container w-full">
+                    <div id="timerBar" class="timer-bar"></div>
+                </div>
+
+                <!-- Рамка с игровым полем -->
+                <div class="grid-frame">
+                    <div class="game-grid" id="grid">
+                        <!-- Ячейки генерируются JS -->
+                    </div>
+                </div>
+
+                <!-- Кнопка ставки -->
+                <button id="openBetBtn" onclick="openBetModal()" class="w-full bg-gradient-to-r from-blue-700 to-blue-600 hover:from-blue-600 hover:to-blue-500 text-white font-bold py-3 rounded-xl shadow-lg shadow-blue-900/40 transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 flex items-center justify-center gap-2 border-t border-white/10 text-sm"> <!-- Уменьшил padding и текст -->
+                    <span>СДЕЛАТЬ СТАВКУ</span>
+                </button>
+
+                <!-- Статус текущей ставки -->
+                <div id="currentBetDisplay" class="hidden mt-3 w-full px-3 py-2 bg-slate-800/60 backdrop-blur rounded-xl text-xs border border-blue-500/20 flex items-center justify-between shadow-lg"> <!-- Уменьшил padding и текст -->
+                    <div class="flex items-center gap-2"> <!-- Уменьшил gap -->
+                        <div class="bg-blue-500/20 p-1.5 rounded-lg text-blue-400 text-sm"><i class="fas fa-check-circle"></i></div> <!-- Уменьшил padding -->
+                        <div>
+                            <div class="text-gray-400 text-[9px] uppercase font-bold">Ваша ставка</div> <!-- Уменьшил текст -->
+                            <div class="font-bold text-white text-sm"><span id="activeBetAmount">0</span> TON</div> <!-- Уменьшил текст -->
+                        </div>
+                    </div>
+                    <div class="text-[10px] text-gray-500">Ожидание...</div> <!-- Уменьшил текст -->
+                </div>
+
+                <!-- 2. СТАВКИ ИГРОКОВ - СДЕЛАЛ КОМПАКТНЕЕ -->
+                <div class="mt-4 mb-2 w-full"> <!-- Уменьшил margin -->
+                    <h4 class="text-xs font-bold text-gray-400 mb-2 ml-1 flex items-center gap-1"> <!-- Уменьшил текст и margin -->
+                        <i class="fas fa-users text-blue-400 text-xs"></i> <!-- Уменьшил иконку -->
+                        СТАВКИ ИГРОКОВ
+                    </h4>
+                    <div id="otherBetsDisplay" class="w-full space-y-1 max-h-48 overflow-y-auto pr-1 compact-bets-container"> <!-- Уменьшил max-height и space -->
+                        <!-- Элементы ставок будут добавляться сюда JS -->
+                    </div>
+                </div>
+
+            </div> <!-- End of w-full max-w-sm wrapper -->
+        </main>
+
+        <!-- СЕКЦИЯ ПРОФИЛЯ -->
+        <main id="profileSection" class="hidden flex flex-col items-center justify-center pt-6 px-3 transition-opacity duration-300"> <!-- Уменьшил padding -->
+            <div class="relative mb-4"> <!-- Уменьшил margin -->
+                <div class="w-20 h-20 bg-gradient-to-tr from-blue-600 to-indigo-500 rounded-full flex items-center justify-center text-3xl shadow-2xl shadow-blue-500/40"> <!-- Уменьшил размер и текст -->
+                    <i class="fas fa-user-astronaut text-white"></i>
+                </div>
+                <div class="absolute bottom-0 right-0 w-5 h-5 bg-emerald-500 rounded-full border-3 border-[#0f172a]"></div> <!-- Уменьшил размер -->
+            </div>
+            
+            <h2 class="text-xl font-bold mb-1">Player_One</h2> <!-- Уменьшил текст -->
+            <p class="text-blue-400/60 text-xs font-mono mb-6 bg-blue-900/20 px-2 py-1 rounded-full border border-blue-500/10">ID: 8839201</p> <!-- Уменьшил margin и padding -->
+
+            <div class="w-full max-w-[350px] space-y-2"> <!-- Уменьшил space -->
+                <div class="glass p-3 rounded-xl flex justify-between items-center group active:bg-white/5 transition-colors cursor-pointer"> <!-- Уменьшил padding -->
+                    <div class="flex items-center gap-2"> <!-- Уменьшил gap -->
+                        <div class="w-7 h-7 rounded-lg bg-pink-500/20 flex items-center justify-center text-pink-400 text-sm"><i class="fas fa-gift"></i></div> <!-- Уменьшил размер и текст -->
+                        <span class="text-gray-300 text-xs font-medium">Инвентарь</span> <!-- Уменьшил текст -->
+                    </div>
+                    <span class="font-bold text-white bg-white/5 px-2 py-1 rounded-lg text-sm" id="giftCountDisplay">3</span> <!-- Уменьшил padding и текст -->
+                </div>
+                
+                <div class="glass p-3 rounded-xl flex justify-between items-center group active:bg-white/5 transition-colors cursor-pointer"> <!-- Уменьшил padding -->
+                    <div class="flex items-center gap-2"> <!-- Уменьшил gap -->
+                        <div class="w-7 h-7 rounded-lg bg-blue-500/20 flex items-center justify-center text-blue-400 text-sm"><i class="fas fa-history"></i></div> <!-- Уменьшил размер и текст -->
+                        <span class="text-gray-300 text-xs font-medium">История игр</span> <!-- Уменьшил текст -->
+                    </div>
+                    <span class="font-bold text-white bg-white/5 px-2 py-1 rounded-lg text-sm">142</span> <!-- Уменьшил padding и текст -->
+                </div>
+
+                <div class="glass p-3 rounded-xl flex justify-between items-center group active:bg-white/5 transition-colors cursor-pointer"> <!-- Уменьшил padding -->
+                    <div class="flex items-center gap-2"> <!-- Уменьшил gap -->
+                        <div class="w-7 h-7 rounded-lg bg-emerald-500/20 flex items-center justify-center text-emerald-400 text-sm"><i class="fas fa-chart-line"></i></div> <!-- Уменьшил размер и текст -->
+                        <span class="text-gray-300 text-xs font-medium">Статистика</span> <!-- Уменьшил текст -->
+                    </div>
+                    <span class="font-bold text-emerald-400 bg-emerald-900/20 px-2 py-1 rounded-lg text-sm">54%</span> <!-- Уменьшил padding и текст -->
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Нижняя навигация (Fixed Bottom) -->
+    <nav class="fixed bottom-3 left-3 right-3 h-14 glass rounded-xl flex justify-around items-center z-40 nav-container shadow-2xl shadow-black/50"> <!-- Уменьшил отступы, высоту и радиус -->
+        <button onclick="switchTab('game')" class="nav-btn active flex flex-col items-center justify-center w-full h-full text-slate-400 hover:text-white transition-colors" id="navGame">
+            <i class="fas fa-gamepad text-lg mb-0.5"></i> <!-- Уменьшил размер иконки -->
+            <span class="text-[9px] font-bold">Игра</span> <!-- Уменьшил текст -->
+        </button>
+        <button onclick="switchTab('profile')" class="nav-btn flex flex-col items-center justify-center w-full h-full text-slate-400 hover:text-white transition-colors" id="navProfile">
+            <i class="fas fa-user text-lg mb-0.5"></i> <!-- Уменьшил размер иконки -->
+            <span class="text-[9px] font-bold">Профиль</span> <!-- Уменьшил текст -->
+        </button>
+    </nav>
+
+    <!-- Модальное окно: Ставка -->
+    <div id="betModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden flex items-end justify-center sm:items-center">
+        <div class="bg-[#0f172a] w-full max-w-[400px] rounded-t-3xl sm:rounded-2xl p-5 slide-up border-t sm:border border-white/10 shadow-2xl relative"> <!-- Уменьшил padding -->
+            
+            <!-- Полоска для свайпа на мобилках -->
+            <div class="w-12 h-1 bg-slate-700 rounded-full mx-auto mb-5 sm:hidden"></div> <!-- Уменьшил margin -->
+
+            <div class="flex justify-between items-center mb-5"> <!-- Уменьшил margin -->
+                <h3 class="text-lg font-bold text-white">Сумма ставки</h3> <!-- Уменьшил текст -->
+                <button onclick="closeBetModal()" class="w-7 h-7 rounded-full bg-slate-800 flex items-center justify-center text-gray-400 hover:text-white transition-colors text-sm"><i class="fas fa-times"></i></button> <!-- Уменьшил размер -->
+            </div>
+
+            <!-- Табы -->
+            <div class="flex bg-slate-900 rounded-xl p-1 mb-5 border border-white/5"> <!-- Уменьшил margin -->
+                <button onclick="setBetType('TON')" id="tabTon" class="flex-1 py-2.5 rounded-lg bg-blue-600 text-white text-xs font-bold transition-all shadow-lg">TON (x1.45)</button> <!-- Уменьшил padding и текст -->
+                <button onclick="setBetType('GIFT')" id="tabGift" class="flex-1 py-2.5 rounded-lg text-gray-500 text-xs font-bold hover:text-white transition-all">Подарок (x1.5)</button> <!-- Уменьшил padding и текст -->
+            </div>
+
+            <!-- Ввод суммы (TON) -->
+            <div id="inputSectionTON">
+                <div class="relative mb-3">
+                    <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none"> <!-- Уменьшил padding -->
+                        <span class="text-blue-500 font-bold text-xs bg-blue-500/10 px-2 py-1 rounded">TON</span>
+                    </div>
+                    <input type="number" id="betAmountInput" class="w-full bg-slate-800 rounded-2xl py-3 pl-14 pr-3 text-xl font-bold text-white outline-none border border-slate-700 focus:border-blue-500 transition-colors" placeholder="0.00" value="10"> <!-- Уменьшил padding и текст -->
+                </div>
+                
+                <div class="grid grid-cols-4 gap-2 mb-5"> <!-- Уменьшил margin -->
+                    <button onclick="adjustBet(10)" class="bg-slate-800 hover:bg-slate-700 py-2 rounded-xl text-xs font-bold text-gray-300 transition-colors border border-white/5">+10</button> <!-- Уменьшил padding -->
+                    <button onclick="adjustBet(50)" class="bg-slate-800 hover:bg-slate-700 py-2 rounded-xl text-xs font-bold text-gray-300 transition-colors border border-white/5">+50</button> <!-- Уменьшил padding -->
+                    <button onclick="adjustBet(100)" class="bg-slate-800 hover:bg-slate-700 py-2 rounded-xl text-xs font-bold text-gray-300 transition-colors border border-white/5">+100</button> <!-- Уменьшил padding -->
+                    <button onclick="setMaxBet()" class="bg-blue-900/40 hover:bg-blue-900/60 py-2 rounded-xl text-xs font-bold text-blue-400 transition-colors border border-blue-500/20">MAX</button> <!-- Уменьшил padding -->
+                </div>
+            </div>
+
+            <!-- Секция подарка -->
+            <div id="inputSectionGIFT" class="hidden text-center py-6 mb-5 bg-slate-800/50 rounded-2xl border border-dashed border-slate-600 relative overflow-hidden"> <!-- Уменьшил padding и margin -->
+                <div class="absolute top-0 left-0 w-full h-full bg-gradient-to-b from-pink-500/5 to-transparent"></div>
+                <div class="text-4xl mb-2 animate-bounce relative z-10">🎁</div> <!-- Уменьшил размер -->
+                <p class="text-sm text-gray-300 relative z-10">Доступно: <span id="modalGiftCount" class="text-pink-400 font-bold text-base">3</span> шт.</p> <!-- Уменьшил текст -->
+                <p class="text-xs text-gray-500 mt-1 relative z-10">Будет списан 1 подарок</p> <!-- Уменьшил margin -->
+            </div>
+
+            <button onclick="placeBet()" class="w-full bg-gradient-to-r from-green-600 to-green-500 hover:from-green-500 hover:to-green-400 text-white font-bold py-3 rounded-xl shadow-lg shadow-green-600/20 active:scale-95 transition-transform flex items-center justify-center gap-2 text-sm"> <!-- Уменьшил padding и текст -->
+                <span>ПОДТВЕРДИТЬ</span>
+                <i class="fas fa-check text-sm"></i> <!-- Уменьшил иконку -->
+            </button>
+        </div>
+    </div>
+
+    <!-- Модальное окно: Результат -->
+    <div id="resultModal" class="fixed inset-0 z-50 flex items-center justify-center pointer-events-none opacity-0 transition-opacity duration-300 px-3"> <!-- Уменьшил padding -->
+        <div class="bg-slate-900/90 backdrop-blur-xl border border-white/10 px-6 py-6 rounded-[24px] shadow-2xl transform scale-90 transition-transform duration-300 text-center w-full max-w-[280px]" id="resultContent"> <!-- Уменьшил padding, радиус и размер -->
+            <div class="absolute top-0 left-0 w-full h-full bg-gradient-to-b from-white/5 to-transparent rounded-[24px] pointer-events-none"></div>
+            <div id="resultIcon" class="text-6xl mb-3 drop-shadow-2xl filter"></div> <!-- Уменьшил размер и margin -->
+            <h2 id="resultTitle" class="text-2xl font-black mb-2 uppercase tracking-wide">WIN</h2> <!-- Уменьшил текст -->
+            <div id="resultSubtitle" class="text-white font-bold text-lg bg-slate-800 py-2 px-4 rounded-xl inline-block border border-white/5 shadow-inner"></div> <!-- Уменьшил padding и текст -->
+        </div>
+    </div>
+
+    <script>
+        // --- СОСТОЯНИЕ ИГРЫ ---
+        let balance = 100.00; // Минимальный баланс
+        let gifts = 3;
+        
+        const ROUND_TIME = 10;
+        let currentTime = ROUND_TIME;
+        let gameInterval;
+        let isBettingOpen = true;
+        
+        let selectedCellIndex = null; 
+        
+        let currentBet = {
+            active: false,
+            type: 'TON', 
+            amount: 0
+        };
+        
+        const MOCK_PLAYERS = ['CryptoKing', 'TONMaster', 'JaneDoe', 'Bot_2024', 'AnonUser', 'TheWhale', 'SpeedyGonzales', 'LuckySeven'];
+        let mockBets = []; // Массив для симуляции ставок других игроков
+        let currentRoundResultIndex = null; // Индекс мины в текущем раунде
+        let botBetInterval; // Интервал для добавления ботов
+        let botsAdded = 0; // Счетчик добавленных ботов в текущем раунде
+        const MAX_BOTS = 8; // Максимальное количество ботов за раунд
+
+        const els = {
+            balance: document.getElementById('balanceDisplay'),
+            grid: document.getElementById('grid'),
+            timerBar: document.getElementById('timerBar'),
+            timerText: document.getElementById('timerText'),
+            statusText: document.getElementById('statusText'),
+            betBtn: document.getElementById('openBetBtn'),
+            betModal: document.getElementById('betModal'),
+            betAmountInput: document.getElementById('betAmountInput'),
+            tabTon: document.getElementById('tabTon'),
+            tabGift: document.getElementById('tabGift'),
+            inputTon: document.getElementById('inputSectionTON'),
+            inputGift: document.getElementById('inputSectionGIFT'),
+            currentBetDisplay: document.getElementById('currentBetDisplay'),
+            activeBetAmount: document.getElementById('activeBetAmount'),
+            resultModal: document.getElementById('resultModal'),
+            resultContent: document.getElementById('resultContent'),
+            giftCountDisplay: document.getElementById('giftCountDisplay'),
+            modalGiftCount: document.getElementById('modalGiftCount'),
+            instructionText: document.getElementById('instructionText'),
+            otherBetsDisplay: document.getElementById('otherBetsDisplay')
+        };
+
+        function init() {
+            createGrid();
+            updateBalanceUI();
+            // Ensure TON tab is selected on init
+            setBetType('TON'); 
+            startGameLoop();
+        }
+        
+        // --- ФУНКЦИЯ ДЛЯ УПРАВЛЕНИЯ ВИДИМОСТЬЮ ИНСТРУКЦИИ (БЕЗ СДВИГА) ---
+        function showInstruction(show) {
+            const textEl = els.instructionText;
+            if (show) {
+                // Показать: убрать opacity-0
+                textEl.classList.remove('opacity-0', 'pointer-events-none');
+            } else {
+                // Скрыть: добавить opacity-0
+                textEl.classList.add('opacity-0', 'pointer-events-none');
+            }
+        }
+
+        // --- ГЕНЕРАЦИЯ СЕТКИ ---
+        function createGrid() {
+            els.grid.innerHTML = '';
+            for (let i = 0; i < 9; i++) {
+                const cell = document.createElement('div');
+                cell.className = 'cell';
+                cell.dataset.index = i;
+                cell.onclick = () => handleCellClick(i); 
+                
+                // ИЗМЕНЕНИЕ 1: Убрали отображение ставок на лицевой стороне
+                cell.innerHTML = `
+                    <div class="cell-front flex flex-col items-center justify-center">
+                        <i class="fas fa-question text-white/20 text-lg"></i> <!-- Уменьшил иконку -->
+                    </div>
+                    <div class="cell-back">
+                        <i class="fas fa-question text-white/20 text-lg"></i> <!-- Уменьшил иконку -->
+                    </div>
+                `;
+                els.grid.appendChild(cell);
+            }
+        }
+
+        // --- ОБНОВЛЕНИЕ БАЛАНСА И ПОДАРКОВ ---
+        function updateBalanceUI() {
+            els.balance.textContent = balance.toFixed(2);
+            els.giftCountDisplay.textContent = gifts;
+            els.modalGiftCount.textContent = gifts;
+            
+            // Отключить вкладку подарков, если подарков нет
+            if (gifts <= 0) {
+                els.tabGift.disabled = true;
+                els.tabGift.classList.remove('hover:text-white');
+                els.tabGift.classList.add('opacity-50', 'cursor-not-allowed');
+                if (currentBet.type === 'GIFT') {
+                    setBetType('TON'); // Откат к TON, если подарки закончились
+                }
+            } else {
+                els.tabGift.disabled = false;
+                els.tabGift.classList.add('hover:text-white');
+                els.tabGift.classList.remove('opacity-50', 'cursor-not-allowed');
+            }
+        }
+        
+        // --- ОБРАБОТКА НАЖАТИЯ НА ЯЧЕЙКУ ---
+        function handleCellClick(index) {
+            if (!isBettingOpen || currentBet.active) return; 
+
+            const cell = document.querySelector(`.cell[data-index="${index}"]`);
+            if (!cell) return;
+            
+            // Снять выделение с предыдущей ячейки
+            const previousCell = document.querySelector('.cell.selected');
+            if (previousCell && previousCell !== cell) {
+                previousCell.classList.remove('selected');
+            }
+            
+            // Переключить выделение
+            if (cell.classList.contains('selected')) {
+                cell.classList.remove('selected');
+                selectedCellIndex = null;
+                showInstruction(false);
+                els.betBtn.disabled = true;
+            } else {
+                cell.classList.add('selected');
+                selectedCellIndex = index;
+                showInstruction(true);
+                els.betBtn.disabled = false;
+            }
+        }
+
+        // --- ЛОГИКА МОДАЛЬНОГО ОКНА СТАВКИ ---
+        function openBetModal() {
+            if (!isBettingOpen || currentBet.active) return;
+            if (selectedCellIndex === null) {
+                els.grid.classList.add('shake');
+                setTimeout(() => els.grid.classList.remove('shake'), 400);
+                showInstruction(true); // Напоминание
+                return;
+            }
+            
+            // Установка начального значения для ввода
+            if (currentBet.type === 'TON') {
+                els.betAmountInput.value = Math.min(10, balance).toFixed(2);
+            }
+            updateBalanceUI();
+            els.betModal.classList.remove('hidden');
+        }
+
+        function closeBetModal() {
+            els.betModal.classList.add('hidden');
+        }
+
+        function setBetType(type) {
+            currentBet.type = type;
+
+            if (type === 'TON') {
+                els.tabTon.classList.add('bg-blue-600', 'text-white', 'shadow-lg');
+                els.tabTon.classList.remove('text-gray-500', 'shadow-none');
+                els.tabGift.classList.remove('bg-blue-600', 'text-white', 'shadow-lg');
+                els.tabGift.classList.add('text-gray-500', 'shadow-none');
+                
+                els.inputTon.classList.remove('hidden');
+                els.inputGift.classList.add('hidden');
+            } else { // GIFT
+                els.tabGift.classList.add('bg-blue-600', 'text-white', 'shadow-lg');
+                els.tabGift.classList.remove('text-gray-500', 'shadow-none');
+                els.tabTon.classList.remove('bg-blue-600', 'text-white', 'shadow-lg');
+                els.tabTon.classList.add('text-gray-500', 'shadow-none');
+
+                els.inputTon.classList.add('hidden');
+                els.inputGift.classList.remove('hidden');
+            }
+        }
+
+        function adjustBet(amount) {
+            if (currentBet.type === 'TON') {
+                let current = parseFloat(els.betAmountInput.value) || 0;
+                let newAmount = Math.min(current + amount, balance);
+                // Округление до 2 знаков после запятой
+                els.betAmountInput.value = Math.max(0, newAmount).toFixed(2); 
+            }
+        }
+
+        function setMaxBet() {
+            if (currentBet.type === 'TON') {
+                els.betAmountInput.value = balance.toFixed(2);
+            }
+        }
+
+        // --- ЛОГИКА РАЗМЕЩЕНИЯ СТАВКИ ---
+        function placeBet() {
+            if (!isBettingOpen || selectedCellIndex === null) return;
+            
+            let amount;
+            
+            if (currentBet.type === 'TON') {
+                amount = parseFloat(els.betAmountInput.value);
+                if (isNaN(amount) || amount <= 0.01 || amount > balance) {
+                    console.error("Invalid TON bet amount.");
+                    els.betAmountInput.classList.add('shake');
+                    setTimeout(() => els.betAmountInput.classList.remove('shake'), 400);
+                    return;
+                }
+                balance -= amount;
+            } else { // GIFT
+                if (gifts <= 0) {
+                    console.error("No gifts available.");
+                    return;
+                }
+                amount = 1;
+                gifts -= 1;
+            }
+
+            // Обновление состояния
+            currentBet.active = true;
+            currentBet.amount = amount;
+            
+            // Обновление UI
+            updateBalanceUI();
+            els.activeBetAmount.textContent = currentBet.type === 'TON' ? amount.toFixed(2) : '1 Подарок';
+            closeBetModal();
+            
+            // Блокировка UI
+            els.betBtn.disabled = true;
+            els.betBtn.innerHTML = `<i class="fas fa-lock"></i> СТАВКА ПРИНЯТА`;
+            els.betBtn.className = "w-full bg-emerald-600/20 text-emerald-400 font-bold py-3 rounded-xl border border-emerald-500/50 shadow-lg cursor-default text-sm"; // Добавил text-sm
+            
+            // Визуальная блокировка ячеек
+            const cells = document.querySelectorAll('.cell');
+            cells.forEach(c => c.classList.add('locked'));
+
+            els.currentBetDisplay.classList.remove('hidden');
+
+            // Добавление ставки игрока к мок-ставкам с анимацией
+            const playerBet = {
+                user: 'Вы', 
+                amount: currentBet.type === 'TON' ? `${amount.toFixed(2)} TON` : '1 🎁',
+                cellIndex: selectedCellIndex,
+                isPlayer: true,
+                hideCell: false, // Для игрока показываем ячейку
+                result: null // Результат будет установлен после розыгрыша
+            };
+            
+            mockBets.push(playerBet);
+            addBetWithAnimation(playerBet, true);
+        }
+
+        // --- ДОБАВЛЕНИЕ СТАВКИ С АНИМАЦИЕЙ (КОМПАКТНАЯ ВЕРСИЯ) ---
+        function addBetWithAnimation(bet, isPlayerBet = false) {
+            const betEl = document.createElement('div');
+            
+            // Определяем классы в зависимости от результата
+            let borderClass = 'border-slate-700/50';
+            let bgClass = 'bg-slate-800/40';
+            let animationClass = isPlayerBet ? 'bet-player' : 'bet-bot';
+            
+            // Если есть результат, добавляем другую анимацию
+            if (bet.result) {
+                animationClass = isPlayerBet ? 'bet-player-result' : 'bet-bot-result';
+                if (bet.result.win) {
+                    borderClass = 'border-green-500/30';
+                    bgClass = 'bg-green-900/20';
+                } else {
+                    borderClass = 'border-red-500/30';
+                    bgClass = 'bg-red-900/20';
+                }
+            } else if (!isBettingOpen && !currentBet.active) {
+                // Если раунд завершен и игрок не участвовал, показываем серые результаты
+                borderClass = 'border-gray-500/30';
+                bgClass = 'bg-gray-900/20';
+            }
+            
+            // КОМПАКТНЫЙ СТИЛЬ: добавил класс compact-bet
+            betEl.className = `compact-bet p-2 rounded-lg flex justify-between items-center transition-colors border ${bgClass} ${borderClass} bet-entry ${animationClass}`;
+            
+            // Показываем номер ячейки только для игрока
+            const cellDisplayIndex = parseInt(bet.cellIndex) + 1; // 1-9
+            const cellSymbol = (bet.isPlayer && !bet.hideCell) ? `(Ячейка: ${cellDisplayIndex})` : ``;
+
+            // Отображаем результат, если он есть
+            let resultBadge = '';
+            if (bet.result) {
+                if (bet.result.win) {
+                    resultBadge = `<span class="win-badge">+${bet.result.amount.toFixed(2)}</span>`;
+                } else {
+                    const lossAmount = typeof bet.result.originalAmount === 'number' && bet.result.originalAmount > 0 ? 
+                        bet.result.originalAmount.toFixed(2) + '' : 
+                        (bet.amount.includes('🎁') ? '1' : '0');
+                    resultBadge = `<span class="lose-badge">-${lossAmount}</span>`;
+                }
+            } else if (!isBettingOpen && !bet.isPlayer) {
+                // Если раунд завершен, но результат еще не обработан
+                resultBadge = `<span class="pending-badge">...</span>`;
+            }
+
+            betEl.innerHTML = `
+                <div class="flex items-center gap-2">
+                    <div class="user-icon w-6 h-6 rounded-full ${bet.isPlayer ? 'bg-blue-600' : 'bg-slate-600'} flex items-center justify-center text-xs">
+                        <i class="fas ${bet.isPlayer ? 'fa-star' : 'fa-user'}"></i>
+                    </div>
+                    <div>
+                        <div class="user-name text-xs font-bold ${bet.isPlayer ? 'text-blue-200' : 'text-gray-300'} flex items-center">
+                            ${bet.isPlayer ? 'Вы' : bet.user}
+                            ${resultBadge}
+                        </div>
+                        <div class="cell-info text-[9px] text-gray-400">${cellSymbol}</div>
+                    </div>
+                </div>
+                <div class="bet-amount font-bold text-xs ${bet.isPlayer ? 'text-blue-400' : 'text-white'}">${bet.amount}</div>
+            `;
+            
+            // Добавляем элемент в список ставок
+            if (bet.isPlayer) {
+                // Ставка игрока добавляется в начало
+                els.otherBetsDisplay.prepend(betEl);
+            } else {
+                // Ставки ботов добавляются в конец
+                els.otherBetsDisplay.appendChild(betEl);
+            }
+            
+            // ИСПРАВЛЕНИЕ: УБРАЛИ АВТОПРОКРУТКУ ПРИ ДОБАВЛЕНИИ БОТОВ
+            // Теперь экран НЕ будет двигаться вниз при добавлении новых ставок
+        }
+
+        // --- ЛОГИКА ИГРОВОГО ЦИКЛА ---
+
+        function startGameLoop() {
+            els.statusText.textContent = "Ожидание ставок";
+            els.timerBar.style.width = '100%';
+            isBettingOpen = true;
+            
+            // ИСПРАВЛЕНИЕ: Очищаем старые ставки перед началом нового раунда
+            mockBets = [];
+            els.otherBetsDisplay.innerHTML = '';
+            botsAdded = 0; // Сбрасываем счетчик ботов
+            
+            // Начинаем постепенное добавление ботов
+            startBotBets();
+            
+            // Симуляция ставок других игроков
+            simulateInitialBets(); 
+
+            gameInterval = setInterval(() => {
+                currentTime -= 0.1;
+                
+                if (currentTime <= 0) {
+                    clearInterval(gameInterval);
+                    clearInterval(botBetInterval); // Останавливаем добавление ботов
+                    endRound();
+                    return;
+                }
+                
+                els.timerText.textContent = `${currentTime.toFixed(1)}s`;
+                els.timerBar.style.width = `${(currentTime / ROUND_TIME) * 100}%`;
+
+                // Если осталось меньше 3 секунд, прием ставок прекращается
+                if (currentTime <= 3 && isBettingOpen) {
+                    isBettingOpen = false;
+                    clearInterval(botBetInterval); // Останавливаем добавление ботов
+                    els.statusText.textContent = "Розыгрыш...";
+                    showInstruction(false);
+                    
+                    // ИЗМЕНЕНИЕ: Закрываем модальное окно ставки, если оно открыто
+                    if (els.betModal.classList.contains('hidden') === false) {
+                        closeBetModal();
+                    }
+                    
+                    if (!currentBet.active) {
+                        els.betBtn.disabled = true;
+                        els.betBtn.innerHTML = `ВРЕМЯ ВЫШЛО`;
+                        els.betBtn.className = "w-full bg-red-800/20 text-red-400 font-bold py-3 rounded-xl border border-red-500/50 shadow-lg cursor-default text-sm"; // Добавил text-sm
+                    }
+                }
+            }, 100); // Обновление каждые 100 мс
+        }
+
+        // --- ПОСТЕПЕННОЕ ДОБАВЛЕНИЕ СТАВОК БОТОВ ---
+        function startBotBets() {
+            // Очищаем предыдущий интервал, если он есть
+            if (botBetInterval) {
+                clearInterval(botBetInterval);
+            }
+            
+            // Случайный интервал между ставками ботов (1.5-4 секунды)
+            const interval = Math.random() * 2500 + 1500;
+            
+            botBetInterval = setInterval(() => {
+                if (botsAdded >= MAX_BOTS || !isBettingOpen) {
+                    clearInterval(botBetInterval);
+                    return;
+                }
+                
+                // Случайный шанс на подарок (20%)
+                const isGift = Math.random() < 0.2 && gifts > 0;
+                
+                // Случайная сумма ставки (1-50 TON)
+                const amount = isGift ? '1 🎁' : `${(Math.random() * 50 + 1).toFixed(2)} TON`;
+                
+                // Случайный игрок из списка
+                const playerIndex = Math.floor(Math.random() * MOCK_PLAYERS.length);
+                const playerName = MOCK_PLAYERS[playerIndex];
+                
+                // Случайная ячейка
+                const cellIndex = Math.floor(Math.random() * 9);
+                
+                // Создаем ставку бота
+                const botBet = {
+                    user: playerName,
+                    amount: amount,
+                    cellIndex: cellIndex,
+                    isPlayer: false,
+                    hideCell: true, // Для ботов скрываем ячейку
+                    result: null // Результат будет установлен после розыгрыша
+                };
+                
+                // Добавляем в массив ставок
+                mockBets.push(botBet);
+                botsAdded++;
+                
+                // Добавляем с анимацией
+                addBetWithAnimation(botBet, false);
+                
+                // Звуковой эффект (опционально)
+                playBetSound();
+                
+            }, interval);
+        }
+
+        // --- ЗВУКОВОЙ ЭФФЕКТ ДЛЯ СТАВОК (опционально) ---
+        function playBetSound() {
+            // Можно добавить звуковой эффект при ставке
+            try {
+                // Создаем простой звуковой эффект с помощью Web Audio API
+                const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                const oscillator = audioContext.createOscillator();
+                const gainNode = audioContext.createGain();
+                
+                oscillator.connect(gainNode);
+                gainNode.connect(audioContext.destination);
+                
+                oscillator.frequency.value = 800 + Math.random() * 400;
+                oscillator.type = 'sine';
+                
+                gainNode.gain.setValueAtTime(0.1, audioContext.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.2);
+                
+                oscillator.start(audioContext.currentTime);
+                oscillator.stop(audioContext.currentTime + 0.2);
+            } catch (e) {
+                // Если Web Audio API не поддерживается, просто игнорируем
+                console.log("Web Audio API не поддерживается");
+            }
+        }
+
+        function endRound() {
+            els.statusText.textContent = "Результаты";
+            els.timerText.textContent = `0.0s`;
+            els.timerBar.style.width = '0%';
+            isBettingOpen = false;
+
+            // ИЗМЕНЕНИЕ: Закрываем модальное окно ставки, если оно все еще открыто
+            if (els.betModal.classList.contains('hidden') === false) {
+                closeBetModal();
+            }
+
+            // 1. Определяем исход (1 мина из 9)
+            currentRoundResultIndex = Math.floor(Math.random() * 9); 
+            
+            // 2. Переворачиваем все ячейки
+            const cells = document.querySelectorAll('.cell');
+            cells.forEach((cell, index) => {
+                const back = cell.querySelector('.cell-back');
+                
+                back.innerHTML = '';
+                
+                if (index === currentRoundResultIndex) {
+                    // Это мина
+                    back.innerHTML = `<i class="fas fa-bomb mine"></i>`;
+                } else {
+                    // Это драгоценный камень
+                    back.innerHTML = `<i class="fas fa-gem gem"></i>`;
+                }
+                
+                // Выделение выигрышной/проигрышной ячейки для активного игрока
+                if (currentBet.active && index === selectedCellIndex) {
+                    if (index === currentRoundResultIndex) {
+                        // Проигрыш
+                        cell.style.borderColor = '#ef4444';
+                        cell.style.boxShadow = '0 0 20px rgba(239, 68, 68, 0.8), inset 0 0 15px rgba(239, 68, 68, 0.4)';
+                    } else {
+                        // Выигрыш
+                        cell.style.borderColor = '#10b981';
+                        cell.style.boxShadow = '0 0 20px rgba(16, 185, 129, 0.8), inset 0 0 15px rgba(16, 185, 129, 0.4)';
+                    }
+                }
+
+                // ИСПРАВЛЕНИЕ: Сначала убираем класс locked, чтобы анимация работала
+                cell.classList.remove('locked');
+                
+                // Переворачиваем с небольшой задержкой для плавности
+                setTimeout(() => {
+                    cell.classList.add('flipped');
+                }, index * 50); // Последовательный переворот для эффекта
+            });
+            
+            // 3. Обработка результата активного игрока
+            let isWin = false;
+            let winnings = 0;
+            if (currentBet.active) {
+                if (selectedCellIndex !== null && selectedCellIndex !== currentRoundResultIndex) {
+                    isWin = true;
+                    // Расчет выигрыша (TON: x1.45, GIFT: x1.5)
+                    const multiplier = currentBet.type === 'TON' ? 1.45 : 1.5;
+                    winnings = currentBet.amount * multiplier;
+                    
+                    if (currentBet.type === 'TON') {
+                        balance += winnings;
+                    } else {
+                        // Для Gift: даем 15 TON
+                        balance += 15; 
+                    }
+                } else {
+                    isWin = false; // Проигрыш, ставка уже списана
+                }
+                
+                // Обновляем результат в ставках игрока
+                updateBetResults(isWin, winnings);
+                showResult(isWin, winnings);
+            } else {
+                // Если ставки не было - тоже показываем результаты
+                setTimeout(() => {
+                    showResultForObserver(currentRoundResultIndex);
+                }, 1000);
+                
+                // ОБНОВЛЕНИЕ: Даже если игрок не участвовал, обновляем результаты других игроков
+                updateBetResultsForAll();
+            }
+
+            // 5. Сброс через задержку
+            setTimeout(resetGame, 5000);
+        }
+
+        // --- ОБНОВЛЕНИЕ РЕЗУЛЬТАТОВ В СТАВКАХ ДЛЯ ВСЕХ ИГРОКОВ ---
+        function updateBetResultsForAll() {
+            // Обновляем результаты для всех ставок (игрока и ботов)
+            mockBets.forEach(bet => {
+                if (bet.result === null) { // Только если результат еще не установлен
+                    const isWin = bet.cellIndex !== currentRoundResultIndex;
+                    
+                    // Определяем сумму ставки
+                    let originalAmount = 0;
+                    if (typeof bet.amount === 'string') {
+                        if (bet.amount.includes('TON')) {
+                            originalAmount = parseFloat(bet.amount);
+                        } else if (bet.amount.includes('🎁')) {
+                            originalAmount = 1; // 1 подарок
+                        }
+                    }
+                    
+                    const winnings = isWin ? 
+                        (originalAmount * (bet.amount.includes('🎁') ? 1.5 : 1.45)) : 
+                        0;
+                    
+                    bet.result = {
+                        win: isWin,
+                        amount: winnings,
+                        originalAmount: originalAmount
+                    };
+                }
+            });
+            
+            // Перерисовываем все ставки с результатами и анимациями
+            renderOtherBetsWithResults();
+        }
+
+        // --- ОБНОВЛЕНИЕ РЕЗУЛЬТАТОВ В СТАВКАХ ---
+        function updateBetResults(isWin, winnings) {
+            // Обновляем результат для игрока
+            mockBets.forEach(bet => {
+                if (bet.result === null) { // Только если результат еще не установлен
+                    if (bet.isPlayer) {
+                        bet.result = {
+                            win: isWin,
+                            amount: winnings,
+                            originalAmount: bet.amount.includes('TON') ? parseFloat(bet.amount) : 1
+                        };
+                    } else {
+                        // Для ботов генерируем случайные результаты
+                        const botWin = bet.cellIndex !== currentRoundResultIndex;
+                        const originalAmount = bet.amount.includes('TON') ? parseFloat(bet.amount) : 1;
+                        const botWinnings = botWin ? 
+                            (originalAmount * (bet.amount.includes('🎁') ? 1.5 : 1.45)) : 
+                            0;
+                        
+                        bet.result = {
+                            win: botWin,
+                            amount: botWinnings,
+                            originalAmount: originalAmount
+                        };
+                    }
+                }
+            });
+            
+            // Перерисовываем все ставки с результатами и анимациями
+            renderOtherBetsWithResults();
+        }
+
+        // --- ПЕРЕРИСОВКА СТАВОК С РЕЗУЛЬТАТАМИ И АНИМАЦИЯМИ ---
+        function renderOtherBetsWithResults() {
+            els.otherBetsDisplay.innerHTML = '';
+            
+            if (mockBets.length === 0) {
+                const emptyEl = document.createElement('div');
+                emptyEl.className = 'text-center py-3 text-gray-500 text-xs';
+                emptyEl.textContent = 'Ставок пока нет';
+                els.otherBetsDisplay.appendChild(emptyEl);
+                return;
+            }
+            
+            // Сортировка, чтобы ставка игрока была первой
+            const sortedBets = mockBets.sort((a, b) => b.isPlayer - a.isPlayer);
+
+            // Добавляем ставки с задержкой для последовательной анимации
+            sortedBets.forEach((bet, index) => {
+                setTimeout(() => {
+                    addBetWithAnimation(bet, bet.isPlayer);
+                }, index * 150); // Задержка между анимациями
+            });
+        }
+
+        // --- СТАРАЯ ФУНКЦИЯ РЕНДЕРА (используется только для начальных ставок) ---
+        function simulateInitialBets() {
+            // Эта функция теперь не используется, так как боты добавляются постепенно
+            // через функцию startBotBets()
+        }
+
+        // --- ПОКАЗ РЕЗУЛЬТАТОВ ДЛЯ НАБЛЮДАТЕЛЯ (без ставки) ---
+        function showResultForObserver(resultIndex) {
+            const cells = document.querySelectorAll('.cell');
+            
+            // Подсвечиваем мину (проигрышную ячейку)
+            cells.forEach((cell, index) => {
+                if (index === resultIndex) {
+                    cell.style.borderColor = '#ef4444';
+                    cell.style.boxShadow = '0 0 20px rgba(239, 68, 68, 0.4), inset 0 0 10px rgba(239, 68, 68, 0.2)';
+                }
+            });
+            
+            // Показываем модальное окно с информацией для наблюдателя
+            setTimeout(() => {
+                const iconEl = document.getElementById('resultIcon');
+                const titleEl = document.getElementById('resultTitle');
+                const subtitleEl = document.getElementById('resultSubtitle');
+                
+                iconEl.innerHTML = '👀';
+                titleEl.textContent = 'РАУНД ЗАВЕРШЕН';
+                subtitleEl.textContent = 'Мина в ячейке ' + (resultIndex + 1);
+                iconEl.className = 'text-6xl mb-3 drop-shadow-2xl filter text-gray-400'; // Обновил размер
+                titleEl.className = 'text-xl font-black mb-2 uppercase tracking-wide text-gray-300'; // Уменьшил текст
+                
+                els.resultModal.classList.remove('opacity-0', 'pointer-events-none');
+                els.resultContent.classList.remove('scale-90');
+
+                setTimeout(() => {
+                    els.resultModal.classList.add('opacity-0', 'pointer-events-none');
+                    els.resultContent.classList.add('scale-90');
+                }, 2000);
+            }, 500);
+        }
+
+        // --- МОДАЛЬНОЕ ОКНО РЕЗУЛЬТАТА ---
+        function showResult(isWin, amount) {
+            const iconEl = document.getElementById('resultIcon');
+            const titleEl = document.getElementById('resultTitle');
+            const subtitleEl = document.getElementById('resultSubtitle');
+            
+            // Сброс классов
+            iconEl.className = 'text-6xl mb-3 drop-shadow-2xl filter'; // Обновил размер
+            titleEl.className = 'text-2xl font-black mb-2 uppercase tracking-wide'; // Уменьшил текст
+            
+            if (isWin) {
+                iconEl.innerHTML = '🎉';
+                titleEl.textContent = 'ПОБЕДА!';
+                subtitleEl.textContent = `+${amount.toFixed(2)} TON`;
+                iconEl.classList.add('text-green-400');
+                titleEl.classList.add('text-green-400');
+            } else {
+                iconEl.innerHTML = '💥';
+                titleEl.textContent = 'ПРОИГРЫШ';
+                subtitleEl.textContent = `${currentBet.type === 'TON' ? '-'+currentBet.amount.toFixed(2)+' TON' : '-1 Подарок'}`;
+                iconEl.classList.add('text-red-400');
+                titleEl.classList.add('text-red-400');
+            }
+            
+            // Показываем с задержкой, чтобы игрок успел увидеть переворот ячеек
+            setTimeout(() => {
+                els.resultModal.classList.remove('opacity-0', 'pointer-events-none');
+                els.resultContent.classList.remove('scale-90');
+
+                setTimeout(() => {
+                    els.resultModal.classList.add('opacity-0', 'pointer-events-none');
+                    els.resultContent.classList.add('scale-90');
+                }, 3000);
+            }, 1000);
+        }
+        
+        // --- СБРОС ИГРЫ ---
+        function resetGame() {
+            // Сброс состояния
+            currentTime = ROUND_TIME;
+            selectedCellIndex = null;
+            currentBet.active = false;
+            currentBet.amount = 0;
+            
+            // Сброс UI
+            createGrid(); // Перегенерация ячеек для удаления состояний flipped/highlighted
+            updateBalanceUI();
+            
+            // Разблокировка кнопки и возврат к исходному стилю
+            els.betBtn.disabled = true; // Отключена, пока не выбрана ячейка
+            els.betBtn.innerHTML = `<span>СДЕЛАТЬ СТАВКУ</span>`;
+            els.betBtn.className = "w-full bg-gradient-to-r from-blue-700 to-blue-600 hover:from-blue-600 hover:to-blue-500 text-white font-bold py-3 rounded-xl shadow-lg shadow-blue-900/40 transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 flex items-center justify-center gap-2 border-t border-white/10 text-sm"; // Добавил text-sm
+            
+            els.currentBetDisplay.classList.add('hidden');
+            
+            // ИСПРАВЛЕНИЕ: Не показываем старые ставки, они будут очищены в startGameLoop
+            // и заменены новыми в следующем раунде
+            
+            startGameLoop();
+        }
+
+        // --- НАВИГАЦИЯ ---
+
+        function switchTab(tab) {
+            const gameSec = document.getElementById('gameSection');
+            const profSec = document.getElementById('profileSection');
+            const navGame = document.getElementById('navGame');
+            const navProf = document.getElementById('navProfile');
+
+            if (tab === 'game') {
+                gameSec.classList.remove('hidden');
+                profSec.classList.add('hidden');
+                navGame.classList.add('active');
+                navProf.classList.remove('active');
+            } else {
+                gameSec.classList.add('hidden');
+                profSec.classList.remove('hidden');
+                navProf.classList.add('active');
+                navGame.classList.remove('active');
+            }
+        }
+
+        // --- ИНИЦИАЛИЗАЦИЯ ---
+        init();
+    </script>
+</body>
+</html>
